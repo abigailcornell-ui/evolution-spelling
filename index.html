@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Evolution & Adaptation Sprint</title>
+    <style>
+        :root { --primary: #2d3436; --accent: #e67e22; --success: #27ae60; --error: #c0392b; --bg: #fdfdfd; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; display: flex; flex-direction: column; align-items: center; padding: 20px; background-color: var(--bg); color: #2c3e50; }
+        .container { background: white; padding: 2.5rem; border-radius: 25px; box-shadow: 0 15px 35px rgba(0,0,0,0.08); text-align: center; width: 95%; max-width: 500px; border: 1px solid #eee; }
+        
+        .stats-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 15px; font-size: 0.85rem; font-weight: bold; background: #f8f9fa; padding: 12px; border-radius: 12px; border: 1px solid #eee; }
+        
+        .progress-bar { width: 100%; height: 10px; background: #ecf0f1; border-radius: 5px; margin-bottom: 25px; overflow: hidden; }
+        #progress-fill { width: 0%; height: 100%; background: var(--accent); transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1); }
+
+        .btn-group { display: flex; gap: 12px; }
+        button { cursor: pointer; border-radius: 12px; border: none; font-weight: bold; transition: all 0.2s; }
+        button:hover { opacity: 0.9; transform: translateY(-1px); }
+        .btn-audio { background: var(--primary); color: white; padding: 14px; flex: 1; font-size: 0.9rem; }
+        .btn-submit { background: var(--success); color: white; width: 100%; margin-top: 20px; padding: 18px; font-size: 1.1rem; box-shadow: 0 4px 10px rgba(39, 174, 96, 0.2); }
+        
+        input { padding: 16px; width: 90%; margin: 20px 0 5px 0; border: 2px solid #dfe6e9; border-radius: 15px; text-align: center; font-size: 1.3rem; outline: none; transition: border-color 0.2s; }
+        input:focus { border-color: var(--accent); }
+
+        #feedback { margin: 12px 0; font-weight: bold; min-height: 24px; }
+        #hint-text { color: #7f8c8d; font-size: 0.85rem; margin-bottom: 15px; font-style: italic; line-height: 1.4; padding: 0 15px; }
+    </style>
+</head>
+<body>
+
+<div class="container" id="game-box">
+    <div class="stats-grid">
+        <div>📍 <span id="word-num">1</span>/10</div>
+        <div>⏱️ <span id="timer">0:00</span></div>
+        <div>⭐ Score: <span id="score">0</span></div>
+    </div>
+    <div class="progress-bar"><div id="progress-fill"></div></div>
+
+    <div class="btn-group">
+        <button class="btn-audio" onclick="speakWord()">🔊 Play Word</button>
+        <button class="btn-audio" onclick="speakSentence()">📖 Definition</button>
+    </div>
+    
+    <input type="text" id="userInput" placeholder="Spell it here..." autocomplete="off" onkeyup="if(event.key==='Enter')processAction()">
+    <div id="hint-text"></div>
+    <button id="mainBtn" class="btn-submit" onclick="processAction()">Check Answer</button>
+    <div id="feedback"></div>
+</div>
+
+<script>
+    const rawWordList = [
+        { word: "Evolution", sentence: "Evolution is a change in the genetic composition of a population over generations.", hint: "Clue: The broad process of change over time." },
+        { word: "Mutation", sentence: "A mutation is a change in the DNA sequence caused by mistakes or environment.", hint: "Clue: A random change in the genetic code." },
+        { word: "Adaptation", sentence: "An adaptation is a heritable trait that helps an organism survive and reproduce.", hint: "Clue: A trait that provides a 'fit' for the environment." },
+        { word: "Speciation", sentence: "Speciation is the process where one population becomes a distinct new species.", hint: "Clue: Ends with -iation." },
+        { word: "Natural selection", sentence: "Natural selection is the main driver of evolution where the best adapted survive.", hint: "Clue: Often called 'Survival of the Fittest'." },
+        { word: "Artificial selection", sentence: "Artificial selection is when humans choose specific traits for breeding.", hint: "Clue: Think of dog breeds or farm crops." },
+        { word: "Gene flow", sentence: "Gene flow is the transfer of genetic material from one population to another.", hint: "Clue: Two words. Genetic movement." },
+        { word: "Embryology", sentence: "Embryology is the study of the development of an organism from fertilization to birth.", hint: "Clue: Study of the earliest stages of life." },
+        { word: "Morphology", sentence: "Morphology is the study of the form, size, shape, and structure of an organism.", hint: "Clue: Morph- means shape or form." },
+        { word: "Fossil record", sentence: "The fossil record documents 3.5 billion years of life and major extinctions.", hint: "Clue: Two words. History written in stone." }
+    ];
+
+    // Shuffle words so every student gets a different order
+    const wordList = rawWordList.sort(() => Math.random() - 0.5);
+
+    let currentIndex = 0;
+    let score = 0;
+    let seconds = 0;
+    let timerInterval;
+    let isWaiting = false;
+
+    function startTimer() {
+        if (!timerInterval) {
+            timerInterval = setInterval(() => {
+                seconds++;
+                let mins = Math.floor(seconds / 60);
+                let secs = seconds % 60;
+                document.getElementById('timer').innerText = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+            }, 1000);
+        }
+    }
+
+    function speak(text) {
+        startTimer();
+        window.speechSynthesis.cancel();
+        const msg = new SpeechSynthesisUtterance(text);
+        msg.rate = 0.85;
+        window.speechSynthesis.speak(msg);
+    }
+
+    function speakWord() { speak(wordList[currentIndex].word); }
+    function speakSentence() { speak(wordList[currentIndex].sentence); }
+
+    function processAction() {
+        if (isWaiting) { nextWord(); } 
+        else { checkSpelling(); }
+    }
+
+    function checkSpelling() {
+        startTimer();
+        const input = document.getElementById('userInput').value.trim().toLowerCase();
+        const target = wordList[currentIndex].word.toLowerCase();
+        const feedback = document.getElementById('feedback');
+        
+        if (input === target) {
+            feedback.innerText = "✨ Correct! ✨";
+            feedback.style.color = "var(--success)";
+            score++;
+            document.getElementById('score').innerText = score;
+            document.getElementById('mainBtn').innerText = "Next Word →";
+            document.getElementById('mainBtn').style.background = "#3498db";
+            isWaiting = true;
+        } else {
+            feedback.innerText = "Incorrect spelling.";
+            feedback.style.color = "var(--error)";
+            document.getElementById('hint-text').innerText = "Hint: " + wordList[currentIndex].hint;
+        }
+    }
+
+    function nextWord() {
+        currentIndex++;
+        if (currentIndex < wordList.length) {
+            document.getElementById('word-num').innerText = currentIndex + 1;
+            document.getElementById('progress-fill').style.width = (currentIndex / wordList.length * 100) + "%";
+            document.getElementById('userInput').value = "";
+            document.getElementById('feedback').innerText = "";
+            document.getElementById('hint-text').innerText = "";
+            document.getElementById('mainBtn').innerText = "Check Answer";
+            document.getElementById('mainBtn').style.background = "var(--success)";
+            isWaiting = false;
+        } else {
+            finishGame();
+        }
+    }
+
+    function finishGame() {
+        clearInterval(timerInterval);
+        const finalTime = document.getElementById('timer').innerText;
+        let rank = "";
+        let icon = "";
+
+        if (score === 10) { rank = "Apex Predator / Evolutionary Expert"; icon = "🦁"; }
+        else if (score > 7) { rank = "Highly Adapted Organism"; icon = "🦎"; }
+        else { rank = "Single-Celled Beginner"; icon = "🦠"; }
+
+        document.getElementById('game-box').innerHTML = `
+            <h1 style="font-size: 3.5rem;">${icon}</h1>
+            <h2>${rank}</h2>
+            <div style="background:#f8f9fa; padding: 25px; border-radius:15px; margin: 20px 0; border: 1px solid #eee;">
+                <p>Final Score: <strong>${score}/10</strong></p>
+                <p>Completion Time: <strong>${finalTime}</strong></p>
+            </div>
+            <button onclick="location.reload()" class="btn-submit" style="background:var(--primary)">Restart Challenge</button>
+        `;
+    }
+</script>
+</body>
+</html>
